@@ -16,11 +16,13 @@
     "overrides": {
         "@babel/core": "7.29.6",
         "fast-uri": "^3.1.9",
-        "browserslist": ">=4.28.7"
+        "browserslist": ">=4.28.7",
+        "terser": ">=5.51.3"
     },
     "resolutions": {
         "fast-uri": "^3.1.9",
-        "browserslist": ">=4.28.7"
+        "browserslist": ">=4.28.7",
+        "terser": ">=5.51.3"
     },
     "scripts": {
         "dev": "webpack --mode development --watch",
