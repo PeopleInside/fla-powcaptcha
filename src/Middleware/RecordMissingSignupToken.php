@@ -14,15 +14,15 @@ use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 
 /**
- * Flarum 2.x: records and rejects sign-ups that carry NO captcha token (or a filled
- * honeypot without a token).
- *
- * Without this, such requests are stopped by the `required` rule of the `captchaToken`
- * field before the PoW rule runs, so they were never written to the event log and never
- * fed the adaptive difficulty. Requests that DO carry a token are left to the field rule.
+ * Flarum 2.x: verifies the sign-up PoW here, before any middleware appended by other
+ * extensions (e.g. fof/anti-spam), so that EVERY guest attempt is checked and logged.
+ * The verified token is flagged on the request, so the field rule does not verify it
+ * a second time (tokens are single use).
  */
 class RecordMissingSignupToken implements MiddlewareInterface
 {
+    public const VERIFIED_ATTRIBUTE = 'powcaptcha.verifiedToken';
+
     public function __construct(
         private readonly PowSettings $settings,
         private readonly PowTokenVerifier $verifier,
@@ -42,20 +42,23 @@ class RecordMissingSignupToken implements MiddlewareInterface
         $body = $request->getParsedBody();
         $body = is_array($body) ? $body : [];
 
-        if (CaptchaTokenExtractor::fromRegistrationData($body) !== ''
-            || CaptchaTokenExtractor::usesOAuthRegistrationToken($body)
-            || $this->actorIsAdmin($request)
-        ) {
+        if (CaptchaTokenExtractor::usesOAuthRegistrationToken($body) || $this->actorIsAdmin($request)) {
             return $handler->handle($request);
         }
 
-        CaptchaTokenExtractor::honeypotValue($body) !== ''
-            ? $this->verifier->rejectHoneypot('signup', $request)
-            : $this->verifier->verify('', 'signup', $request);
+        $token = CaptchaTokenExtractor::fromRegistrationData($body);
 
-        throw new ValidationException([
-            'captchaToken' => $this->translator->trans('peopleinside-powcaptcha.validation.pow_captcha'),
-        ]);
+        $result = CaptchaTokenExtractor::honeypotValue($body) !== ''
+            ? $this->verifier->rejectHoneypot('signup', $request)
+            : $this->verifier->verify($token, 'signup', $request, CaptchaTokenExtractor::behaviorValue($body));
+
+        if (! $result->ok) {
+            throw new ValidationException([
+                'captchaToken' => $this->translator->trans('peopleinside-powcaptcha.validation.pow_captcha'),
+            ]);
+        }
+
+        return $handler->handle($request->withAttribute(self::VERIFIED_ATTRIBUTE, $token));
     }
 
     private function actorIsAdmin(ServerRequestInterface $request): bool
