@@ -102,8 +102,11 @@ $extenders = [
 $extenders[] = (new Extend\ApiResource(\Flarum\Api\Resource\UserResource::class))
     ->fields(RegisterUserCaptchaFields::class);
 
-// Sign-ups that arrive WITHOUT a token (bots posting straight to the API) never
-// reach the field rule above, so they were neither logged nor counted.
+// The header score must be captured before the sign-up check below runs.
+$extenders[] = (new Extend\Middleware('api'))
+    ->insertBefore(ThrottleApi::class, CaptureClientContext::class);
+
+// Verify every guest sign-up before other extensions (anti-spam) can reject it.
 $extenders[] = (new Extend\Middleware('api'))
     ->insertBefore(ThrottleApi::class, RecordMissingSignupToken::class);
 
