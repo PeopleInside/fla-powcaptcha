@@ -7,6 +7,7 @@ use Flarum\Api\Schema;
 use Flarum\Locale\Translator;
 use Flarum\User\User;
 use Illuminate\Support\Arr;
+use PeopleInside\PowCaptcha\Middleware\RecordMissingSignupToken;
 use PeopleInside\PowCaptcha\Service\PowSettings;
 use PeopleInside\PowCaptcha\Service\PowTokenVerifier;
 use PeopleInside\PowCaptcha\Support\CaptchaTokenExtractor;
@@ -46,6 +47,11 @@ class RegisterUserCaptchaFields
                         $request = $context->request;
 
                         return function (string $attribute, mixed $value, \Closure $fail) use ($context, $request): void {
+                            // Already verified (and consumed) by the middleware.
+                            if ($request->getAttribute(RecordMissingSignupToken::VERIFIED_ATTRIBUTE) === $value) {
+                                return;
+                            }
+
                             $body = Arr::get($context->body(), 'data', []);
 
                             $result = CaptchaTokenExtractor::honeypotValue($body) !== ''
